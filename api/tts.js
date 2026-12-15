@@ -13,15 +13,21 @@ export default async function handler(req, res) {
   const falKey = process.env.FAL_KEY;
   if (!key && !falKey) { res.status(500).json({ error: 'GOOGLE_KEY nicht konfiguriert' }); return; }
 
+  // Sprechweise für Rasalgethi (Wunschtext des Nutzers, wörtlich)
+  const RASAL_STYLE = 'Read in a deep, sonorous, old-sounding, warm, and welcoming baritone tone. Speak at a calm, unhurried pace, using subtle variations in pitch, gentle emphasis on key words, and deliberate, thoughtful pauses to build quiet tension and keep the listener captivated. Keep the delivery intimate, soothing, and natural—never theatrical or monotonous.';
+
   // Wählbare Stimmen
   const voices = {
     g38:  { type: 'google', model: 'gemini-3.8-flash-tts',         voiceName: 'Kore',    label: 'Kore' },
     g38l: { type: 'google', model: 'gemini-3.8-flash-lite-tts',    voiceName: 'Sulafat', label: 'Sulafat' },
-    // ElevenLabs-Stimme aus der Bibliothek, deutsche Fassung, über ihre Voice-ID
+    g38r: { type: 'google', model: 'gemini-3.8-flash-tts',         voiceName: 'Rasalgethi', label: 'Rasalgethi', style: RASAL_STYLE },
+    // gleiche Männerstimme mit dem Lite-Modell – stiller Ersatz, bevor eine andere Stimme einspringt
+    g38rl:{ type: 'google', model: 'gemini-3.8-flash-lite-tts',    voiceName: 'Rasalgethi', label: 'Rasalgethi', style: RASAL_STYLE },
+    // ElevenLabs Joy: nicht mehr in der Auswahl, nur noch stiller Ersatz (anderer Anbieter, falls Google ausfällt)
     elj:  { type: 'eleven', model: 'fal-ai/elevenlabs/tts/turbo-v2.5', voiceName: 'DsY1TMHF6R6uylNq96bs', label: 'Joy' },
   };
   // Gewählte Stimme zuerst, dann Ersatz in der Reihenfolge der Lieblingsstimmen
-  const order = [voice, 'g38l', 'g38', 'elj'].filter((v, i, a) => voices[v] && a.indexOf(v) === i);
+  const order = [voice, voice === 'g38r' && 'g38rl', 'g38l', 'g38', 'elj'].filter((v, i, a) => voices[v] && a.indexOf(v) === i);
   const input = text.substring(0, 5000);
 
   // PCM → WAV (24 kHz, mono, 16 Bit)
@@ -48,11 +54,13 @@ export default async function handler(req, res) {
 
   async function google(v) {
     if (!key) throw new Error('kein GOOGLE_KEY');
+    // Sprechweise als Anweisung vor den Text (so verlangt es Google bei TTS); vorgelesen wird nur der Text
+    const say = v.style ? `${v.style}\n\nRead the following text aloud:\n\n${input}` : input;
     // Klassischer Weg
     let r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${v.model}:generateContent?key=${key}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        contents: [{ role: 'user', parts: [{ text: input }] }],
+        contents: [{ role: 'user', parts: [{ text: say }] }],
         generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: v.voiceName } } } }
       })
     });
@@ -64,7 +72,7 @@ export default async function handler(req, res) {
         method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
         body: JSON.stringify({
           model: v.model,
-          input: [{ type: 'user_input', content: [{ type: 'text', text: input }] }],
+          input: [{ type: 'user_input', content: [{ type: 'text', text: say }] }],
           response_format: { type: 'audio' },
           generation_config: { speech_config: [{ voice: v.voiceName }] }
         })

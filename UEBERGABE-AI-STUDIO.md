@@ -199,8 +199,9 @@ Es wird die Spracherkennung des Browsers (`webkitSpeechRecognition`) genutzt, Sp
 - Knopf „Vorlesen“ startet und stoppt. Daneben steht eine Auswahl von **drei Stimmen**, gemerkt in localStorage:
   - **Sulafat** (Standard, Lieblingsstimme): Google `gemini-3.8-flash-lite-tts`, Stimme „Sulafat“
   - **Kore**: Google `gemini-3.8-flash-tts`, Stimme „Kore“
-  - **Joy**: ElevenLabs über fal.ai `fal-ai/elevenlabs/tts/turbo-v2.5`, Voice-ID `DsY1TMHF6R6uylNq96bs`, language_code „de“, stability 0.5, similarity_boost 0.75
-- **Ersatzkette:** gewählte Stimme → Sulafat → Kore → Joy (Kore 3.1 entfernt, Google schaltet das Modell am 18.12.2026 ab). Die Browserstimme kommt nur als allerletzter Notbehelf. Die Statusleiste zeigt, welche Stimme wirklich spricht, und „(Ersatz)“, wenn eingesprungen wurde.
+  - **Rasalgethi** (seit 2026-12-15, statt Joy in der Auswahl): `gemini-3.8-flash-tts`, Männerstimme, feste Sprechweise (tiefer, warmer, ruhiger Bariton) als Anweisung vor dem Text
+  - **Joy** (nur noch stiller Ersatz): ElevenLabs über fal.ai `fal-ai/elevenlabs/tts/turbo-v2.5`, Voice-ID `DsY1TMHF6R6uylNq96bs`, language_code „de“, stability 0.5, similarity_boost 0.75
+- **Ersatzkette:** gewählte Stimme → (bei Rasalgethi: Rasalgethi Lite) → Sulafat → Kore → Joy (Kore 3.1 entfernt, Google schaltet das Modell am 18.12.2026 ab). Die Browserstimme kommt nur als allerletzter Notbehelf. Die Statusleiste zeigt, welche Stimme wirklich spricht, und „(Ersatz)“, wenn eingesprungen wurde.
 - **Ist Text markiert, wird nur die Markierung vorgelesen.** Dazu erscheint der Hinweis „Lese die Markierung vor“. Höchstens 4800 Zeichen.
 - Google liefert rohe PCM-Daten (24 kHz, mono, 16 Bit). Der Server setzt einen WAV-Kopf davor. Neue Modelle laufen eventuell nur über die Interactions-Schnittstelle; ist `generateContent` erfolglos, wird diese als Zweites versucht.
 - ElevenLabs liefert einen MP3-Link. Er wird als Link zurückgegeben, nicht eingebettet (Größengrenze).
