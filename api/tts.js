@@ -54,32 +54,46 @@ export default async function handler(req, res) {
 
   async function google(v) {
     if (!key) throw new Error('kein GOOGLE_KEY');
-    // Sprechweise als Anweisung vor den Text (so verlangt es Google bei TTS); vorgelesen wird nur der Text
-    const say = v.style ? `${v.style}\n\nRead the following text aloud:\n\n${input}` : input;
-    // Klassischer Weg
-    let r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${v.model}:generateContent?key=${key}`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ role: 'user', parts: [{ text: say }] }],
-        generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: v.voiceName } } } }
-      })
-    });
-    let data = await r.json();
-    // Neuere Modelle evtl. nur über die Interactions-Schnittstelle
-    if (!r.ok) {
-      console.warn(v.model, 'generateContent HTTP', r.status, data?.error?.message);
-      r = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
+    // Interactions-Schnittstelle: Die 3.8-Stimmen lesen das Textfeld wörtlich vor – die Sprechweise
+    // gehört deshalb ins eigene Feld speech_metadata.style (laut Google-Anleitung), nie in den Text.
+    async function interactions() {
+      const part = { type: 'text', text: input };
+      if (v.style) part.annotations = [{ type: 'speech_metadata', style: v.style }];
+      const r = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
         method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
         body: JSON.stringify({
           model: v.model,
-          input: [{ type: 'user_input', content: [{ type: 'text', text: say }] }],
+          input: [{ type: 'user_input', content: [part] }],
           response_format: { type: 'audio' },
           generation_config: { speech_config: [{ voice: v.voiceName }] }
         })
       });
-      data = await r.json();
-      if (!r.ok) throw new Error(data?.error?.message || 'HTTP ' + r.status);
+      const d = await r.json();
+      if (!r.ok) throw new Error(d?.error?.message || 'HTTP ' + r.status);
+      return d;
     }
+    // Klassischer Weg (nur reiner Text, ohne Sprechweise)
+    async function classic() {
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${v.model}:generateContent?key=${key}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts: [{ text: input }] }],
+          generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: v.voiceName } } } }
+        })
+      });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d?.error?.message || 'HTTP ' + r.status);
+      return d;
+    }
+    // Mit Sprechweise zuerst Interactions, sonst wie bisher zuerst der klassische Weg
+    const ways = v.style ? [interactions, classic] : [classic, interactions];
+    let data, err;
+    for (const way of ways) {
+      try { data = await way(); if (findAudio(data)) break; err = new Error('kein Audio in Antwort'); }
+      catch (e) { err = e; console.warn(v.model, way.name, e.message); }
+      data = null;
+    }
+    if (!data) throw err;
     const audio = findAudio(data);
     if (!audio) throw new Error('kein Audio in Antwort');
     const buf = Buffer.from(audio.data, 'base64');
