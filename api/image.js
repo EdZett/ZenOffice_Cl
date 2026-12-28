@@ -70,11 +70,16 @@ export default async function handler(req, res) {
   // Ein Modell aufrufen: erst mit Seitenverhältnis, bei Ablehnung ohne
   async function callGeminiModel(parts) {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${visionModel}:generateContent?key=${googleKey}`;
+    // Einstellbare Google-Filter auf die großzügigste Stufe (Googles feste Bildregeln bleiben trotzdem)
+    const SAFETY_OFF = ['HARM_CATEGORY_HARASSMENT', 'HARM_CATEGORY_HATE_SPEECH', 'HARM_CATEGORY_SEXUALLY_EXPLICIT', 'HARM_CATEGORY_DANGEROUS_CONTENT']
+      .map(category => ({ category, threshold: 'BLOCK_NONE' }));
+    let withSafety = true;
     const make = (withAspect) => ({
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         contents: [{ role: 'user', parts }],
+        ...(withSafety ? { safetySettings: SAFETY_OFF } : {}),
         generationConfig: {
           responseModalities: ['IMAGE', 'TEXT'],
           ...(withAspect && aspectRatio ? { imageConfig: { aspectRatio } } : {})
@@ -83,6 +88,10 @@ export default async function handler(req, res) {
     });
     let r = await fetch(url, make(true));
     let data = await r.json();
+    if (!r.ok && r.status === 400 && /safety|threshold|harm/i.test(data?.error?.message || '')) {
+      console.warn('Filter-Einstellung abgelehnt, neuer Versuch ohne:', data?.error?.message);
+      withSafety = false; r = await fetch(url, make(true)); data = await r.json();
+    }
     if (!r.ok && aspectRatio && r.status === 400) {
       console.warn('Seitenverhältnis abgelehnt, neuer Versuch ohne:', data?.error?.message);
       r = await fetch(url, make(false));
@@ -93,24 +102,25 @@ export default async function handler(req, res) {
   const useFalModel = falModel || falModels[energy] || falModels.nano;
 
   // fal.ai-Aufruf: ohne Referenzbilder Text-zu-Bild, mit Referenzbildern Kontext/Edit
-  // fal-Filterstufe: 1 = am strengsten, Standard 2 (schwärzte schon harmlose Pin-up-Bilder) → 5
-  const SAFETY = '5';
+  // fal-Filter auf Wunsch des Nutzers so großzügig wie möglich (Standard 2 schwärzte harmlose Pin-up-Bilder):
+  // Filterstufe 6 (1 = am strengsten) und ohne Nachkontrolle; lehnt ein Modell das ab, nächste Stufe
+  const SAFETY_STEPS = [{ safety_tolerance: '6', enable_safety_checker: false }, { safety_tolerance: '5', enable_safety_checker: false }, {}];
   async function callFal() {
     let model, body;
     if (hasRefImages && hasMask) {
       // Echtes Bereichs-Füllen: nur der weiße Teil der Maske wird neu gemalt
       model = 'fal-ai/flux-pro/v1/fill';
-      body = { prompt: fillPrompt, image_url: refImages[0], mask_url: maskImage, num_images: 1, output_format: 'png', safety_tolerance: SAFETY };
+      body = { prompt: fillPrompt, image_url: refImages[0], mask_url: maskImage, num_images: 1, output_format: 'png' };
     } else if (hasRefImages) {
       model = falRefModels[energy] || falRefModels.nano;
       const image_urls = refImages.slice(0, 4);
       // Ein einzelnes Bild: normale Kontext-Variante statt der experimentellen Mehrbild-Version
       if (model.includes('kontext') && image_urls.length === 1) {
         model = 'fal-ai/flux-pro/kontext';
-        body = { prompt: refPrompt, image_url: image_urls[0], num_images: 1, safety_tolerance: SAFETY, ...(aspectRatio ? { aspect_ratio: aspectRatio } : {}) };
+        body = { prompt: refPrompt, image_url: image_urls[0], num_images: 1, ...(aspectRatio ? { aspect_ratio: aspectRatio } : {}) };
       } else body = model.includes('kontext')
-        ? { prompt: refPrompt, image_urls, num_images: 1, safety_tolerance: SAFETY, ...(aspectRatio ? { aspect_ratio: aspectRatio } : {}) }
-        : { prompt: refPrompt, image_urls, image_size: image_size || 'auto', safety_tolerance: SAFETY };
+        ? { prompt: refPrompt, image_urls, num_images: 1, ...(aspectRatio ? { aspect_ratio: aspectRatio } : {}) }
+        : { prompt: refPrompt, image_urls, image_size: image_size || 'auto' };
     } else {
       model = useFalModel;
       const steps = energy === 'pro' ? 28 : energy === 'flash' ? 28 : 4;
@@ -118,16 +128,21 @@ export default async function handler(req, res) {
         prompt,
         image_size: image_size || { width: 512, height: 512 },
         num_inference_steps: num_inference_steps || steps,
-        num_images: 1,
-        enable_safety_checker: true
+        num_images: 1
       };
     }
-    const r = await fetch(`https://fal.run/${model}`, {
-      method: 'POST',
-      headers: { 'Authorization': `Key ${falKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify(body)
-    });
-    const data = await r.json();
+    let r, data;
+    for (const safety of SAFETY_STEPS) {
+      r = await fetch(`https://fal.run/${model}`, {
+        method: 'POST',
+        headers: { 'Authorization': `Key ${falKey}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...body, ...safety })
+      });
+      data = await r.json();
+      // Nur bei abgelehnter Filter-Einstellung die nächste Stufe probieren
+      if (r.ok || ![400, 422].includes(r.status) || !/safety|tolerance|checker/i.test(JSON.stringify(data))) break;
+      console.warn('fal lehnt Filter-Einstellung ab, nächste Stufe:', JSON.stringify(safety));
+    }
     if (!r.ok) {
       const d = data?.detail || data?.error || 'fal.ai Fehler';
       throw new Error(typeof d === 'string' ? d : JSON.stringify(d));
