@@ -260,11 +260,16 @@ body.light .tbb.zen-hear{background:rgba(80,140,80,.12);color:#3a7a50;border-col
 .szp{display:flex;gap:4px}
 .sz{padding:5px 12px;border:1px solid var(--border);border-radius:20px;cursor:pointer;font-size:11px;background:none;color:var(--text2);font-family:var(--fn);transition:all .15s}
 .sz:hover,.sz.on{border-color:var(--gold);color:var(--gold)}
-.vcard{background:var(--bg2);border:1px solid var(--border);border-radius:12px;overflow:hidden;width:calc(50% - 6px);min-width:210px;transition:border-color .15s}
+.vcard{position:relative;background:var(--bg2);border:1px solid var(--border);border-radius:12px;overflow:hidden;width:calc(50% - 6px);min-width:210px;transition:border-color .15s}
 .vcard:hover{border-color:var(--border2)}
 .vimg{width:100%;aspect-ratio:4/3;max-height:80vh;background:var(--bg3);display:flex;align-items:center;justify-content:center;overflow:hidden}
 .vimg img{width:100%;height:100%;object-fit:contain;display:block;cursor:zoom-in}
 /* Vollbild für ein Ergebnisbild: Antippen öffnet, Antippen oder Zusammenkneifen schließt */
+/* ✕ oben rechts auf jeder Bildkarte: Bild löschen (mit „Vor“ zurückholbar) */
+.vdel{position:absolute;top:8px;right:8px;z-index:2;width:34px;height:34px;border-radius:50%;border:1px solid rgba(255,255,255,.25);background:rgba(20,16,14,.62);backdrop-filter:blur(4px);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;transition:background .15s}
+.vdel:hover{background:var(--rose)}
+.vdel svg{width:16px;height:16px;stroke:currentColor;stroke-width:2.4;fill:none;stroke-linecap:round}
+body.touch .vdel{width:38px;height:38px}
 #vfull{position:fixed;inset:0;z-index:9000;background:rgba(0,0,0,0);display:none;touch-action:none;cursor:zoom-out;transition:background .25s}
 #vfull.on{display:block}#vfull.dark{background:#000}
 #vfull img{position:absolute;left:0;top:0;transform-origin:0 0;transition:transform .28s ease;will-change:transform;max-width:none;user-select:none;-webkit-user-drag:none}
@@ -895,7 +900,7 @@ let undoStack=[], undoPtr=-1;
 // INIT
 // ═══════════════════════════════════════
 window.addEventListener('load',()=>{
-  loadSet(); buildLangs(); updStat(); pushUndo(); initProjs(); setImgSrc(imgProv); initEdDrop(); initVisDrop();
+  loadSet(); buildLangs(); updStat(); pushUndo(); initProjs(); setImgSrc(imgProv); initEdDrop(); initVisDrop(); initVisDel();
   // Seite darf nie wegscrollen (sonst verschwinden Blatt-Symbol und Titelfeld)
   window.addEventListener('scroll',()=>{if(window.scrollY||window.scrollX)window.scrollTo(0,0)},{passive:true});
   ['main','content'].forEach(id=>{const e=document.getElementById(id);if(e)e.addEventListener('scroll',()=>{if(e.scrollTop)e.scrollTop=0;if(e.scrollLeft)e.scrollLeft=0},{passive:true})});
@@ -3078,6 +3083,22 @@ function visUndo(){
   if(!card) return visBtns();
   visRedoStack.push({card,next:card.nextElementSibling}); card.remove(); saveVisProj();
   visBtns(); zoToast('Bild entfernt – mit „Vor“ zurückholen');
+}
+// Einzelnes Bild löschen (✕ auf der Karte) – wie „Zurück“, also mit „Vor“ wiederholbar
+function visDelete(card){
+  if(!card?.isConnected) return;
+  visRedoStack.push({card,next:card.nextElementSibling}); card.remove(); saveVisProj();
+  visBtns(); zoToast('Bild gelöscht – mit „Vor“ zurückholen');
+}
+// Jede Karte, die in die Bildfläche kommt, bekommt ihr ✕ (auch Fehler- und Ladekarten)
+function initVisDel(){
+  const area=document.getElementById('varea');
+  const add=c=>{ if(!c.classList?.contains('vcard')||c.querySelector(':scope>.vdel')) return;
+    const b=document.createElement('button'); b.className='vdel'; b.title='Bild löschen'; b.setAttribute('aria-label','Bild löschen');
+    b.innerHTML='<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+    b.onclick=e=>{e.stopPropagation(); visDelete(c)}; c.appendChild(b) };
+  area.querySelectorAll('.vcard').forEach(add);
+  new MutationObserver(ms=>ms.forEach(m=>m.addedNodes.forEach(add))).observe(area,{childList:true});
 }
 function visRedo(){
   const e=visRedoStack.pop(); if(!e) return;
