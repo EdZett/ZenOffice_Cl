@@ -28,7 +28,7 @@ ZenOffice Claude Edition ist eine KI-gestützte Office-App mit drei Bereichen: *
 index.html          ganze App (~2100 Zeilen): CSS oben, HTML, dann <script>
 api/claude.js       Claude-Proxy (Messages API), Modell-Ersatzkette, effort "low" für 5.5-Modelle
 api/gemini.js       Gemini-Text (Übersetzen, Zauberstab), Ersatzkette
-api/image.js        Gemini- und Flux-Bilder: Erzeugen, Referenzbilder, Bearbeiten, Maske/Füllen
+api/image.js        Gemini-, Flux- und Seedream-Bilder: Erzeugen, Referenzbilder, Bearbeiten, Maske/Füllen
 api/alibaba.js      Alibaba Qwen/Wan (Frankfurt): Auftrag anlegen, dann Abholen im Browser
 api/tts.js          Vorlesen: Gemini-TTS-Stimmen und ElevenLabs über fal.ai, Ersatzkette
 api/stt.js          Premium-Spracherkennung der Diktier-App (WAV → Gemini), Ersatzkette, maxDuration 60 s
@@ -52,6 +52,7 @@ favicon.ico, icon-32, icon.png             altes dezentes Sepia-Symbol (Browser-
 | Flux (`FAL`) | fal-ai/flux/schnell | fal-ai/flux/dev | fal-ai/flux-pro/v1.1 |
 | Flux mit Referenz | fal-ai/flux-pro/kontext (1 Bild) bzw. /multi | dito | fal-ai/flux-2-pro/edit |
 | Alibaba | qwen-image-2.1-turbo | wan2.6-t2i (mit Referenz: qwen-image-3.0) | qwen-image-3.0-pro |
+| Seedream (fal) | bytedance/seedream/v5.5 ≈1 MP | dito ≈2,4 MP | dito ≈4,2 MP |
 
 Jedes Modell hat einen älteren Namen als Ersatz. Ist ein neuer Name unbekannt (404 oder „not found“), springt der Ersatz ein.
 
@@ -90,6 +91,7 @@ Jedes Modell hat einen älteren Namen als Ersatz. Ist ein neuer Name unbekannt (
 - `toEditInstruction()`: Claude Haiku formuliert den deutschen Wunsch vorher als konkrete englische Anweisung. Sie wird auf der Karte mit „→“ angezeigt.
 - Die Anweisungen an die Modelle (`editPrompts` in `api/image.js` und `api/alibaba.js`) verlangen ausdrücklich eine **klar sichtbare Änderung**. Ältere „ändere nur minimal“-Formulierungen lieferten fast identische Bilder.
 - Bei Referenzbildern ohne Bearbeiten dient die Referenz nur für Identität und Stil. Die Wünsche des Nutzers haben Vorrang.
+- **Seedream 5.5** (ByteDance, 2026-12-28, viertes Bildprogramm „🌱 Seedream“, `imgProv='seedream'`, `genSeedream` → `api/image.js` mit `seedream:true`, `callSeedream`): über fal mit dem vorhandenen `FAL_KEY`; `bytedance/seedream/v5.5/text-to-image` bzw. `/edit` (Referenzbilder in `image_urls`, Maske als weiteres Bild wie bei Gemini, `refPrompt`/`editPrompts` gelten), Ersatz `bytedance/seedream/v5/pro`, `fal-ai/bytedance/seedream/v4.5` (nur bei 404/„not found“). Stufe = Bildgröße (`seedreamSize`, Seitenverhältnis beachtet, mind. 921 600 Pixel): Nano ~1 MP und Flash ~2,4 MP je 0,03 $, Pro ~4,2 MP 0,0525 $ (+0,012 $ je Referenzbild). `enable_safety_checker:false` (wirkt laut fal nur mit freigeschaltetem Konto). Knöpfe: PC eine Reihe mit vier, Handy 2×2 (`.vseg.prov3`). Nur mit Attrappen getestet.
 - **Inhaltsfilter** (2026-12-28): Flux (fal) schwärzte harmlose Pin-up-Varianten (fal liefert bei Filter-Treffer ein schwarzes Bild + `has_nsfw_concepts`). Auf Wunsch des Nutzers („warum sollte ich mich selbst beschränken“) alle Flux-Aufrufe so großzügig wie möglich: `SAFETY_STEPS` = `safety_tolerance '6'` + `enable_safety_checker:false`, lehnt ein Modell das ab (400/422 mit „safety/tolerance/checker“), dann '5', dann ohne Angaben. Ein Filter-Treffer (`has_nsfw_concepts`) ergibt eine klare Meldung statt eines schwarzen Bildes. Gemini: `safetySettings` alle vier Kategorien `BLOCK_NONE` (bei Ablehnung ohne); Googles feste Bildregeln bleiben, Ablehnungen nennen den Grund. Alibaba hat keinen einstellbaren Filter. **Bestätigt 2026-12-28:** Pin-up-Variante mit Referenz klappt jetzt bei allen drei (Gemini auf Nano, Flux, Alibaba).
 
 **Bild-Projekte** (2026-11-08, wie Texte): Ein Bild-Projekt = alle Karten der Vision-Fläche (erstes Bild + Bearbeitungen/Varianten), `p.cards=[{key|url,prompt,badge}]` (alt: `p.imgKey`, wird beim nächsten Speichern umgewandelt; `visProjCards`). Fertige Bilder (Erstellen, Bearbeiten, eigenes Bild) speichert `visSaved` automatisch (`saveVisProj`), Name = Feld oben (`autoSaveTitle` speichert jetzt auch in Vision). „＋ Neu“ neben „Vision“ und erster Knopf der Anweisungs-Leiste (`newVision`) → leere Fläche, leert auch Referenzbilder und Anweisungsfeld (vorher blieben beide stehen, 2026-12-28). Klick auf ein Projekt (`showVisProj`) leert die Fläche und zeigt NUR dessen Bilder (früher sammelten sich alle angeklickten Bilder). Zurück/Vor ändern das Projekt mit. Letztes Bild-Projekt kommt beim Start zurück (localStorage `zo_lastvis`). Während Bilder entstehen, kein Projektwechsel (`visBusy`). Karten-Knopf heißt jetzt nur „Download“. Abgleich schickt alle Bilder eines Projekts als JPEG (max. ~4 MB je Projekt).

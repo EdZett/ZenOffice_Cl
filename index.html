@@ -322,7 +322,7 @@ body.light .tbb.zen-hear{background:rgba(80,140,80,.12);color:#3a7a50;border-col
 .vbox{background:var(--bg2);border:1px solid var(--border);border-radius:22px;padding:16px;box-shadow:0 8px 28px rgba(0,0,0,.14)}
 .vlbl{font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:var(--text3);font-weight:600;margin:4px 2px 8px}
 .vseg{display:grid;gap:8px;margin-bottom:12px;background:var(--bg3);padding:5px;border-radius:16px;border:1px solid var(--border)}
-.vseg.two{grid-template-columns:1fr 1fr}.vseg.prov3{grid-template-columns:repeat(3,1fr)}.vseg.three{grid-template-columns:repeat(3,1fr)}
+.vseg.two{grid-template-columns:1fr 1fr}.vseg.prov3{grid-template-columns:repeat(4,1fr)}@media(max-width:700px){.vseg.prov3{grid-template-columns:1fr 1fr}}.vseg.three{grid-template-columns:repeat(3,1fr)}
 .vseg-b{min-height:48px;border:none;border-radius:12px;background:none;color:var(--text2);font-family:var(--fn);font-size:13px;font-weight:600;letter-spacing:.04em;cursor:pointer;transition:all .15s;padding:8px 6px}
 .vseg-b:hover{color:var(--text)}
 .vseg-b.on{background:var(--sage);color:#fff;box-shadow:0 3px 10px rgba(0,0,0,.2)}
@@ -688,6 +688,7 @@ body.light select option:checked{color:#fff}
             <button id="sw-google" class="vseg-b" onclick="setImgSrc('google')">🌐 Gemini</button>
             <button id="sw-flux" class="vseg-b on" onclick="setImgSrc('fal')">⚡ Flux</button>
             <button id="sw-ali" class="vseg-b" onclick="setImgSrc('alibaba')">🏮 Alibaba</button>
+            <button id="sw-sd" class="vseg-b" onclick="setImgSrc('seedream')">🌱 Seedream</button>
           </div>          <div class="vlbl">Qualitätsstufe</div>
           <div class="vseg three" id="vq">
             <button class="vseg-b on" data-e="nano" onclick="selEName('nano')">Nano</button>
@@ -772,11 +773,12 @@ body.light select option:checked{color:#fff}
       </div>
       <div class="sg">
         <div class="sgl">Bildgenerator-Quelle</div>
-        <div class="sgd">Wähle für alle Stufen (Nano, Flash, Pro) zwischen Flux, Google Gemini und Alibaba:</div>
+        <div class="sgd">Wähle für alle Stufen (Nano, Flash, Pro) zwischen Flux, Google Gemini, Alibaba und Seedream:</div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
           <button class="bgh on-prov" id="prov-fal" onclick="setProv('fal')" style="font-size:12px">⚡ fal.ai Flux</button>
           <button class="bgh" id="prov-google" onclick="setProv('google')" style="font-size:12px">🌐 Google Gemini</button>
           <button class="bgh" id="prov-alibaba" onclick="setProv('alibaba')" style="font-size:12px">🏮 Alibaba</button>
+          <button class="bgh" id="prov-seedream" onclick="setProv('seedream')" style="font-size:12px">🌱 Seedream</button>
         </div>
         <div style="margin-top:10px;font-size:11px;color:var(--text2);background:var(--bg3);padding:10px;border-radius:8px;border:1px solid var(--border);line-height:1.9">
           <strong style="color:var(--gold)">⚡ fal.ai Flux:</strong><br>
@@ -784,7 +786,9 @@ body.light select option:checked{color:#fff}
           <strong style="color:var(--gold)">🌐 Google Gemini:</strong><br>
           Nano → gemini-3.1-flash-lite-image &nbsp;·&nbsp; Flash → gemini-nano-banana-2.1 &nbsp;·&nbsp; Pro → gemini-3-pro-image<br><br>
           <strong style="color:var(--gold)">🏮 Alibaba:</strong><br>
-          Nano → qwen-image-2.1-turbo &nbsp;·&nbsp; Flash → wan2.6-t2i &nbsp;·&nbsp; Pro → qwen-image-3.0-pro
+          Nano → qwen-image-2.1-turbo &nbsp;·&nbsp; Flash → wan2.6-t2i &nbsp;·&nbsp; Pro → qwen-image-3.0-pro<br><br>
+          <strong style="color:var(--gold)">🌱 Seedream (ByteDance, über fal.ai):</strong><br>
+          Seedream 5.5 in allen Stufen – Nano ≈ 1 MP · Flash ≈ 2,4 MP · Pro ≈ 4 MP (Ersatz: 5 Pro, 4.5)
         </div>
       </div>
       <div class="info-box">🔒 Alle Schlüssel werden nur lokal in deinem Browser gespeichert. Sie verlassen deinen Computer nur für direkte API-Anfragen. Setze in jeder API-Console ein monatliches Ausgabelimit.</div>
@@ -928,16 +932,17 @@ function setProv(p){
   if(swFlux) swFlux.classList.toggle('on', p==='fal');
   if(swGoogle) swGoogle.classList.toggle('on', p==='google'||p==='imagen4');
   document.getElementById('sw-ali')?.classList.toggle('on', p==='alibaba');
+  document.getElementById('sw-sd')?.classList.toggle('on', p==='seedream');
   if(typeof updImgProvLbl==='function') updImgProvLbl();
 }
 function updProvBtns(){
   document.querySelectorAll('.on-prov').forEach(b=>b.classList.remove('on-prov'));
-  const id = (imgProv==='google'||imgProv==='imagen4')?'prov-google':imgProv==='alibaba'?'prov-alibaba':'prov-fal';
+  const id = (imgProv==='google'||imgProv==='imagen4')?'prov-google':imgProv==='alibaba'?'prov-alibaba':imgProv==='seedream'?'prov-seedream':'prov-fal';
   const btn=document.getElementById(id);
   if(btn) btn.classList.add('on-prov');
 }
 function updProvLbl(){
-  const provLabels={fal:'fal.ai · Flux',google:'Google · Gemini Bild',imagen4:'Google Imagen 4',alibaba:'Alibaba · Qwen/Wan'};
+  const provLabels={fal:'fal.ai · Flux',google:'Google · Gemini Bild',imagen4:'Google Imagen 4',alibaba:'Alibaba · Qwen/Wan',seedream:'Seedream 5.5'};
   document.getElementById('img-prov-lbl').textContent=provLabels[imgProv]||'fal.ai · Flux';
 }
 
@@ -2679,10 +2684,11 @@ function setSz(btn,s){
 }
 function setImgSrc(src){
   // Flux, Google oder Alibaba als Bildquelle
-  imgProv = (src==='google'||src==='alibaba') ? src : 'fal';
+  imgProv = (src==='google'||src==='alibaba'||src==='seedream') ? src : 'fal';
   document.getElementById('sw-flux').classList.toggle('on', imgProv==='fal');
   document.getElementById('sw-google').classList.toggle('on', imgProv==='google');
   document.getElementById('sw-ali').classList.toggle('on', imgProv==='alibaba');
+  document.getElementById('sw-sd').classList.toggle('on', imgProv==='seedream');
   updImgProvLbl();
   localStorage.setItem('zo_prov', imgProv);
 }
@@ -2704,7 +2710,7 @@ function setAsp(a){imgAsp=a;document.querySelectorAll('#vasp .vseg-b').forEach(b
 function selEName(e){const btn=[...document.querySelectorAll('.et')].find(b=>b.textContent.trim().toLowerCase()===e);if(btn)selE(e,btn)}
 function updImgProvLbl(){
   const el=document.getElementById('img-prov-lbl'); if(!el) return;
-  el.textContent=({google:'Google · Gemini Bild',alibaba:'Alibaba · Qwen/Wan'}[imgProv]||'fal.ai · Flux')+' · '+energy.charAt(0).toUpperCase()+energy.slice(1)+' · '+imgAsp;
+  el.textContent=({google:'Google · Gemini Bild',alibaba:'Alibaba · Qwen/Wan',seedream:'Seedream 5.5 · ByteDance'}[imgProv]||'fal.ai · Flux')+' · '+energy.charAt(0).toUpperCase()+energy.slice(1)+' · '+imgAsp;
 }
 function clearVinp(){const i=document.getElementById('vinp');i.value='';i.focus()}
 function activeRefs(){const c=document.getElementById('vuseref');return (c&&!c.checked)?[]:refImages.map(r=>r.data)}
@@ -2752,7 +2758,7 @@ async function genImg(){
     card.dataset.prompt=prompt; card.dataset.url=url;
     if(lastGenInfo&&lastGenInfo.model){
       const src=lastGenInfo.source||'';
-      const eng=src.startsWith('google')?'Google':src==='alibaba'?'Alibaba':'Flux';
+      const eng=src.startsWith('google')?'Google':src==='alibaba'?'Alibaba':src.startsWith('seedream')?'Seedream':'Flux';
       card.querySelector('.vbody').insertAdjacentHTML('afterbegin',`<div class="vbadge">${eng} · ${stufe} · ${lastGenInfo.model}</div>`);
     }
     addVBtns(card);
@@ -2837,8 +2843,25 @@ async function genAlibaba(prompt,opt={}){
   lastGenInfo={source:d.source,model:d.model};
   return url;
 }
+// ── Seedream 5.5 (ByteDance) über fal.ai via image.js ──
+async function genSeedream(prompt,opt={}){
+  const r=await fetch('/api/image',{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({prompt,energy,seedream:true,...editFields(opt)})
+  });
+  if(!r.ok){
+    const e=await r.json().catch(()=>({}));
+    throw new Error(r.status===413?TOO_BIG:e?.error||'Seedream Bild Fehler '+r.status);
+  }
+  const d=await r.json();
+  const url=d.images?.[0]?.url;
+  if(!url) throw new Error('Seedream: Kein Bild in der Antwort');
+  lastGenInfo={source:d.source,model:d.model};
+  return url;
+}
 function genByProv(prompt,opt={}){
   if(imgProv==='google') return genGoogle(prompt,opt);
+  if(imgProv==='seedream') return genSeedream(prompt,opt);
   if(imgProv==='alibaba') return genAlibaba(prompt,opt);
   return genFal(prompt,opt);
 }
@@ -3160,7 +3183,7 @@ async function vtRun(){
     const wrap=card.querySelector('.vimg'), img=document.createElement('img'); fitVImg(wrap,img); img.src=url;
     wrap.innerHTML=''; wrap.appendChild(img);
     card.dataset.url=url; card.dataset.prompt=(VT.card.dataset.prompt||'')+(txt?' · '+txt:'');
-    const src=lastGenInfo?.source||'', eng=src.startsWith('google')?'Google':src==='alibaba'?'Alibaba':'Flux';
+    const src=lastGenInfo?.source||'', eng=src.startsWith('google')?'Google':src==='alibaba'?'Alibaba':src.startsWith('seedream')?'Seedream':'Flux';
     card.querySelector('.vbody').insertAdjacentHTML('afterbegin',`<div class="vbadge">${eng} · ${stufe} · ${label} · ${lastGenInfo?.model||''}</div>`);
     addVBtns(card); visSaved(card);
   }catch(e){card.querySelector('.vimg').innerHTML=`<div class="vph"><span style="color:var(--rose);font-size:11px;padding:12px">${e.message}</span></div>`}

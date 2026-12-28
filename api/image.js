@@ -4,7 +4,7 @@ export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
   if (req.method === 'OPTIONS') { res.status(200).end(); return; }
 
-  const { prompt = '', energy, model: falModel, image_size, num_inference_steps, refImages, aspect, useGoogle, editMode, maskImage } = req.body;
+  const { prompt = '', energy, model: falModel, image_size, num_inference_steps, refImages, aspect, useGoogle, seedream, editMode, maskImage } = req.body;
   // Radieren und Erweitern kommen auch ohne eigene Anweisung aus
   if (!prompt && editMode !== 'erase' && editMode !== 'expand') { res.status(400).json({ error: 'prompt required' }); return; }
 
@@ -151,6 +151,48 @@ export default async function handler(req, res) {
     if (Array.isArray(data?.has_nsfw_concepts) && data.has_nsfw_concepts.some(Boolean))
       throw new Error('Der Inhaltsfilter von Flux hat das Bild blockiert (es wäre schwarz geworden). Bitte die Anweisung entschärfen oder Alibaba versuchen.');
     return { ...data, source: hasRefImages ? 'flux-ref' : 'flux', model };
+  }
+
+  // ── Seedream (ByteDance) über fal.ai: neuester Name zuerst, ältere als Ersatz ──
+  // Stufe = Bildgröße: Nano ~1 MP, Flash ~2,4 MP (beide 0,03 $), Pro ~4,2 MP (0,0525 $); Seedream verlangt mind. 921 600 Pixel
+  const seedreamModels = ['bytedance/seedream/v5.5', 'bytedance/seedream/v5/pro', 'fal-ai/bytedance/seedream/v4.5'];
+  function seedreamSize() {
+    const [a, b] = (aspectRatio || '1:1').split(':').map(Number);
+    const px = { nano: 1024 * 1024, flash: 1536 * 1536, pro: 2048 * 2048 }[energy] || 1536 * 1536;
+    const r16 = v => Math.round(v / 16) * 16;
+    let w = r16(Math.sqrt(px * a / b)), h = r16(Math.sqrt(px * b / a));
+    while (w * h < 921600) { w += 16; h = r16(w * b / a); }
+    return { width: w, height: h };
+  }
+  async function callSeedream() {
+    // Mit Referenz: Edit-Modell, Maske als zweites Bild (wie bei Gemini); ohne Referenz: Text zu Bild
+    const image_urls = hasRefImages ? [...refImages.slice(0, 9), ...(hasMask ? [maskImage] : [])] : null;
+    const base = { prompt: hasRefImages ? refPrompt : prompt, image_size: seedreamSize(), num_images: 1, output_format: 'jpeg', enable_safety_checker: false, ...(image_urls ? { image_urls } : {}) };
+    let last;
+    for (const m of seedreamModels) {
+      const model = m + (hasRefImages ? '/edit' : '/text-to-image');
+      const r = await fetch(`https://fal.run/${model}`, {
+        method: 'POST', headers: { 'Authorization': `Key ${falKey}`, 'Content-Type': 'application/json' }, body: JSON.stringify(base)
+      });
+      const data = await r.json().catch(() => ({}));
+      if (r.ok) {
+        if (Array.isArray(data?.has_nsfw_concepts) && data.has_nsfw_concepts.some(Boolean))
+          throw new Error('Der Inhaltsfilter von Seedream hat das Bild blockiert. Bitte die Anweisung entschärfen oder ein anderes Bildprogramm versuchen.');
+        return { ...data, source: hasRefImages ? 'seedream-ref' : 'seedream', model };
+      }
+      const d = data?.detail || data?.error || 'HTTP ' + r.status;
+      last = new Error(typeof d === 'string' ? d : JSON.stringify(d));
+      // Unbekanntes Modell → nächster Ersatz; jeder andere Fehler zählt sofort
+      if (!(r.status === 404 || /not found|does not exist|unknown/i.test(last.message))) throw last;
+      console.warn('Seedream-Modell nicht verfügbar, nehme Ersatz:', model, last.message);
+    }
+    throw last;
+  }
+  if (seedream) {
+    if (!falKey) { res.status(500).json({ error: 'FAL_KEY fehlt' }); return; }
+    try { res.status(200).json(await callSeedream()); }
+    catch (e) { res.status(500).json({ error: 'Seedream: ' + e.message }); }
+    return;
   }
 
   // Flux gewählt → wirklich Flux, auch mit Referenzbildern
