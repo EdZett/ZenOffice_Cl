@@ -353,6 +353,8 @@ body.light .tbb.zen-hear{background:rgba(80,140,80,.12);color:#3a7a50;border-col
 .vib:disabled{opacity:.35;cursor:default;background:var(--bg3)}
 /* Solange noch kein Bild da ist: Hinweis kompakt, damit alles auf einen Handybildschirm passt */
 @media(max-width:420px){.vgo svg{display:none}}
+/* Schmales Handy: Symbolknöpfe teilen sich die Zeile, ERSTELLEN breit darunter (gut für den Daumen) */
+@media(max-width:560px){.vact-row{flex-wrap:wrap}.vact-row .vib{flex:1 1 0;width:auto;min-width:0}.vact-row .vgo{flex:1 1 100%}.vgo svg{display:block}}
 #varea:has(>.empty){min-height:0;padding-bottom:0}
 #varea>.empty{padding:14px 16px 6px}
 #varea>.empty svg{width:26px;height:26px;margin-bottom:6px}
@@ -703,6 +705,7 @@ body.light select option:checked{color:#fff}
             <button class="vib" onclick="clearVinp()" title="Eingabe leeren" aria-label="Eingabe leeren"><svg viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button>
             <button class="vib" onclick="enhPrompt()" title="Prompt verbessern lassen" aria-label="Prompt verbessern"><svg viewBox="0 0 24 24"><path d="M15 4V2M15 16v-2M8 9h2M20 9h2M17.8 11.8L19 13M17.8 6.2L19 5M3 21l9-9M12.2 6.2L11 5"/></svg></button>
             <button class="vib" onclick="document.getElementById('ref-file').click()" title="Referenzbild hinzufügen" aria-label="Referenzbild hinzufügen"><svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg></button>
+            <button class="vib" onclick="pasteRef()" title="Kopiertes Bild als Referenz einfügen (am PC auch Strg+V)" aria-label="Kopiertes Bild als Referenz einfügen"><svg viewBox="0 0 24 24"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/><path d="m8 16 2.5-3 2 2 1.5-2 2 3z"/></svg></button>
             <button class="vib" id="vundo" onclick="visUndo()" title="Zurück: zuletzt erstelltes oder bearbeitetes Bild entfernen" aria-label="Zurück" disabled><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
             <button class="vib" id="vredo" onclick="visRedo()" title="Vor: entferntes Bild wiederherstellen" aria-label="Vor" disabled><svg viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
             <button class="vgo" onclick="genImg()"><svg viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>ERSTELLEN</button>
@@ -3299,17 +3302,37 @@ function handleVisionDrop(e,asRef){
 }
 function handleRef(e){
   const files=Array.from(e.target.files); if(!files.length) return;
-  files.forEach(file=>{
-    const r=new FileReader();
-    r.onload=async ev=>{
-      let data=ev.target.result; try{data=(await shrinkImg(data,1536)).url}catch(e){}
-      refImages.push({data,name:file.name.replace(/\.[^.]+$/,'')});
-      renderRefImages();
-    };
-    r.readAsDataURL(file);
-  });
+  files.forEach(f=>addRefFile(f));
   e.target.value='';
 }
+// Ein Bild (Datei/Blob) als Referenz aufnehmen – verkleinert wegen des Anfragelimits (Fehler 413)
+async function addRefFile(file,name){
+  let data=await blobToDataUrl(file); try{data=(await shrinkImg(data,1536)).url}catch(e){}
+  refImages.push({data,name:name||(file.name||'').replace(/\.[^.]+$/,'')||'Eingefügtes Bild'});
+  renderRefImages();
+}
+// Knopf „Einfügen“: kopiertes Bild aus der Zwischenablage holen (Browser fragt evtl. einmal um Erlaubnis)
+async function pasteRef(){
+  try{
+    if(!navigator.clipboard?.read) throw new Error('nicht unterstützt');
+    const items=await navigator.clipboard.read(); let n=0;
+    for(const it of items){
+      const t=it.types.find(x=>x.startsWith('image/'));
+      if(t){await addRefFile(await it.getType(t),'Eingefügtes Bild');n++}
+    }
+    if(!n) alert('In der Zwischenablage ist kein Bild. Bitte das Bild zuerst kopieren (z. B. lange darauf tippen → „Bild kopieren“).');
+  }catch(e){
+    alert(e?.name==='NotAllowedError'
+      ?'Der Browser hat den Zugriff auf die Zwischenablage nicht erlaubt. Bitte beim nächsten Mal „Zulassen“ wählen – am PC geht auch Strg+V.'
+      :'Dieser Browser kann kopierte Bilder hier nicht einfügen. Am PC geht Strg+V; sonst bitte über „Hochladen“.');
+  }
+}
+// Strg+V in Vision: kopiertes Bild wird Referenzbild (außer im Bearbeiten-Fenster)
+document.addEventListener('paste',e=>{
+  if(curPanel!=='vision'||e.target.closest?.('#ed,#vt-ovl')) return;
+  const files=imgFiles(e.clipboardData); if(!files.length) return;
+  e.preventDefault(); files.forEach(f=>addRefFile(f,'Eingefügtes Bild'));
+});
 
 function renderRefImages(){
   let box=document.getElementById('ref-preview');

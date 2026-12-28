@@ -105,6 +105,7 @@ Jedes Modell hat einen älteren Namen als Ersatz. Ist ein neuer Name unbekannt (
   - Pinselstriche: `vtSnap`, `vtUndo`, `vtRedo`, bis zu 30 Schritte
 - `shrinkImg()`: Referenzbilder und Bearbeitungsbilder werden auf höchstens 1536 px (JPEG) verkleinert. Vercel erlaubt nur etwa 4,5 MB pro Anfrage, sonst kommt **Fehler 413** (`TOO_BIG`).
 - Bilder hineinziehen (`initVisDrop`): auf die Bildfläche `#varea` gezogen → eigene Karte „Eigenes Bild“ (`addUploadCard`) mit Bearbeiten/Analyse; auf die Steuerung `.vctrl` gezogen → Referenzbild. Datei-Ablegen anderswo wird abgefangen, damit der Browser das Bild nicht selbst öffnet.
+- **Referenzbild einfügen** (2026-12-28): Knopf mit Klemmbrett-Symbol neben „Hochladen“ (`pasteRef`, `navigator.clipboard.read`, Browser fragt einmal um Erlaubnis) und am PC Strg+V irgendwo in Vision (`paste`-Ereignis, nicht im Bearbeiten-Fenster) → `addRefFile` (gemeinsam mit Hochladen, verkleinert). Ob der Huawei-Browser `clipboard.read` kann, ist ungeprüft (sonst Hinweis). Auf schmalen Handys (≤ 560 px) steht ERSTELLEN jetzt breit in eigener Zeile unter den Symbolknöpfen (vorher abgeschnitten).
 - `fitVImg()`: Der Bildrahmen übernimmt das echte Seitenverhältnis (`object-fit: contain`). Nichts wird abgeschnitten.
 
 **Alibaba (`api/alibaba.js`):**
