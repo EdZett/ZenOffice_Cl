@@ -93,22 +93,24 @@ export default async function handler(req, res) {
   const useFalModel = falModel || falModels[energy] || falModels.nano;
 
   // fal.ai-Aufruf: ohne Referenzbilder Text-zu-Bild, mit Referenzbildern Kontext/Edit
+  // fal-Filterstufe: 1 = am strengsten, Standard 2 (schwärzte schon harmlose Pin-up-Bilder) → 5
+  const SAFETY = '5';
   async function callFal() {
     let model, body;
     if (hasRefImages && hasMask) {
       // Echtes Bereichs-Füllen: nur der weiße Teil der Maske wird neu gemalt
       model = 'fal-ai/flux-pro/v1/fill';
-      body = { prompt: fillPrompt, image_url: refImages[0], mask_url: maskImage, num_images: 1, output_format: 'png' };
+      body = { prompt: fillPrompt, image_url: refImages[0], mask_url: maskImage, num_images: 1, output_format: 'png', safety_tolerance: SAFETY };
     } else if (hasRefImages) {
       model = falRefModels[energy] || falRefModels.nano;
       const image_urls = refImages.slice(0, 4);
       // Ein einzelnes Bild: normale Kontext-Variante statt der experimentellen Mehrbild-Version
       if (model.includes('kontext') && image_urls.length === 1) {
         model = 'fal-ai/flux-pro/kontext';
-        body = { prompt: refPrompt, image_url: image_urls[0], num_images: 1, ...(aspectRatio ? { aspect_ratio: aspectRatio } : {}) };
+        body = { prompt: refPrompt, image_url: image_urls[0], num_images: 1, safety_tolerance: SAFETY, ...(aspectRatio ? { aspect_ratio: aspectRatio } : {}) };
       } else body = model.includes('kontext')
-        ? { prompt: refPrompt, image_urls, num_images: 1, ...(aspectRatio ? { aspect_ratio: aspectRatio } : {}) }
-        : { prompt: refPrompt, image_urls, image_size: image_size || 'auto' };
+        ? { prompt: refPrompt, image_urls, num_images: 1, safety_tolerance: SAFETY, ...(aspectRatio ? { aspect_ratio: aspectRatio } : {}) }
+        : { prompt: refPrompt, image_urls, image_size: image_size || 'auto', safety_tolerance: SAFETY };
     } else {
       model = useFalModel;
       const steps = energy === 'pro' ? 28 : energy === 'flash' ? 28 : 4;
@@ -130,6 +132,9 @@ export default async function handler(req, res) {
       const d = data?.detail || data?.error || 'fal.ai Fehler';
       throw new Error(typeof d === 'string' ? d : JSON.stringify(d));
     }
+    // Hat der Jugendschutz-Filter von fal angeschlagen, liefert fal ein schwarzes Bild → stattdessen klare Meldung
+    if (Array.isArray(data?.has_nsfw_concepts) && data.has_nsfw_concepts.some(Boolean))
+      throw new Error('Der Inhaltsfilter von Flux hat das Bild blockiert (es wäre schwarz geworden). Bitte die Anweisung entschärfen oder Alibaba versuchen.');
     return { ...data, source: hasRefImages ? 'flux-ref' : 'flux', model };
   }
 
@@ -145,6 +150,7 @@ export default async function handler(req, res) {
 
   // Google gewählt mit Referenzbildern → Gemini
   if (hasRefImages && googleKey) {
+    let gReason = '';
     try {
       const parts = [{ text: refPrompt }];
       refImages.slice(0, 4).forEach(img => {
@@ -161,7 +167,12 @@ export default async function handler(req, res) {
       const { r, data } = await callGeminiImage(parts);
       if (!r.ok) {
         console.warn('Google Referenzbild Fehler:', r.status, data?.error?.message);
+        gReason = data?.error?.message || '';
       } else {
+        // Kein Bild: Grund merken (Filter-Block oder Erklärungstext von Gemini)
+        const c = data.candidates?.[0];
+        gReason = data.promptFeedback?.blockReason || (c?.finishReason && c.finishReason !== 'STOP' ? c.finishReason : '')
+          || (c?.content?.parts || []).map(p => p.text || '').join(' ').trim();
         const part = data.candidates?.[0]?.content?.parts?.find(p => p.inlineData);
         if (part?.inlineData?.data) {
           res.status(200).json({
@@ -177,7 +188,7 @@ export default async function handler(req, res) {
     }
     // Wenn Google fehlschlägt bei Referenzbildern → Fehler zurückgeben
     res.status(500).json({ 
-      error: 'Google konnte die Referenzbilder nicht verarbeiten. Bitte Flux versuchen oder Referenzbilder entfernen.' 
+      error: 'Gemini hat kein Bild geliefert' + (/SAFETY|PROHIBITED|BLOCK/i.test(gReason) ? ' – der Inhaltsfilter von Google hat es abgelehnt' : gReason ? ' (Grund: ' + gReason.slice(0, 200) + ')' : '') + '. Bitte Flux oder Alibaba versuchen.' 
     });
     return;
   }

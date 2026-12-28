@@ -2951,7 +2951,9 @@ function newVision(){
   document.getElementById('varea').innerHTML=VIS_EMPTY;
   curVisId=null; rememberVis(null); visHist.length=0; visRedoStack.length=0; visBtns();
   document.getElementById('dtitle').value=''; panelTitles.vision='';
-  document.getElementById('vinp').focus();
+  // Neu heißt wirklich leer: Referenzbilder und alte Anweisung verschwinden
+  refImages=[]; renderRefImages();
+  const vi=document.getElementById('vinp'); vi.value=''; vi.dispatchEvent(new Event('input')); vi.focus();
 }
 // Bilder eines Projekts in die (geleerte) Fläche legen; quiet = ohne Bereich zu wechseln (Start/Abgleich)
 async function showVisProj(p,quiet){
