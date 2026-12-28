@@ -3272,7 +3272,7 @@ async function toEditInstruction(txt,mode){
   try{
     const r=await fetch('/api/claude',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
       model:CLAUDE.nano,max_tokens:300,
-      system:'You turn a user\'s image-editing request (usually German) into one precise English instruction for an AI image model. Make the requested change concrete and clearly visible, e.g. "noticeably slimmer, more feminine arms: slender upper arms and forearms, narrow wrists, soft contours". Describe only the change, not the rest of the image. Reply with the instruction only: no quotes, no preamble, at most 60 words.',
+      system:'You turn a user\'s image-editing request (usually German) into one precise English instruction for an AI image model. Make the requested change concrete and clearly visible, e.g. "noticeably slimmer, more feminine arms: slender upper arms and forearms, narrow wrists, soft contours". If the request concerns body proportions, height or build (e.g. "looks squashed, make her 20 % taller/longer"), spell it out in concrete anatomy, e.g. "elongate the whole figure by about 20 %: noticeably longer legs and thighs, longer torso and neck, slimmer waist, taller head-to-body ratio (about 1:8), the figure fills the full height of the image, no empty space above or below". Describe only the change, not the rest of the image. Reply with the instruction only: no quotes, no preamble, at most 60 words.',
       messages:[{role:'user',content:`Art der Bearbeitung: ${what}\nWunsch: ${txt}`}]})});
     const d=await r.json(); const t=(d.content||[]).map(c=>c.text||'').join('').trim();
     return r.ok&&t?t:txt;
