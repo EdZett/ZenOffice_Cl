@@ -4,9 +4,9 @@ export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
   if (req.method === 'OPTIONS') { res.status(200).end(); return; }
 
-  const { prompt = '', energy, model: falModel, image_size, num_inference_steps, refImages, aspect, useGoogle, seedream, editMode, maskImage } = req.body;
-  // Radieren und Erweitern kommen auch ohne eigene Anweisung aus
-  if (!prompt && editMode !== 'erase' && editMode !== 'expand') { res.status(400).json({ error: 'prompt required' }); return; }
+  const { prompt = '', energy, model: falModel, image_size, num_inference_steps, refImages, aspect, useGoogle, seedream, restore, editMode, maskImage } = req.body;
+  // Radieren, Erweitern, Glätten nach dem Strecken und Restaurieren kommen ohne eigene Anweisung aus
+  if (!prompt && !restore && !['erase', 'expand', 'fix'].includes(editMode)) { res.status(400).json({ error: 'prompt required' }); return; }
 
   const googleKey = process.env.GOOGLE_KEY;
   const falKey = process.env.FAL_KEY;
@@ -191,6 +191,30 @@ export default async function handler(req, res) {
     }
     throw last;
   }
+  // ── Restaurieren: echte Restaurier-Programme bei fal, die nichts neu malen (Format und Ausschnitt bleiben) ──
+  // Schnell = SeedVR (2-fach, ~0,1–1 Cent), Gründlich = Clarity (Details neu herausarbeiten, ~3 Cent je Megapixel)
+  if (restore) {
+    if (!falKey) { res.status(500).json({ error: 'FAL_KEY fehlt' }); return; }
+    if (!hasRefImages) { res.status(400).json({ error: 'Kein Bild zum Restaurieren' }); return; }
+    const thorough = restore === 'thorough';
+    const model = thorough ? 'fal-ai/clarity-upscaler' : 'fal-ai/seedvr/upscale/image';
+    // Neutraler Text: nichts über Körper oder Kleidung, nur Bildqualität
+    const body = thorough
+      ? { image_url: refImages[0], prompt: 'masterpiece, best quality, highres, sharp fine details, faithful restoration of the original artwork, original colors', upscale_factor: 1, creativity: 0.25, resemblance: 0.85, enable_safety_checker: false }
+      : { image_url: refImages[0], upscale_mode: 'factor', upscale_factor: 2, output_format: 'jpg', enable_safety_checker: false };
+    try {
+      const r = await fetch(`https://fal.run/${model}`, { method: 'POST', headers: { 'Authorization': `Key ${falKey}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const data = await r.json().catch(() => ({}));
+      const url = data?.image?.url || data?.images?.[0]?.url;
+      if (r.ok && url) { res.status(200).json({ images: [{ url }], source: 'restore', model }); return; }
+      const raw = JSON.stringify(data?.detail || data?.error || 'HTTP ' + r.status);
+      res.status(500).json({ error: /content_policy|flagged/i.test(raw)
+        ? 'Die Eingangskontrolle von fal.ai hat das Bild abgelehnt (automatischer Prüfer, ' + (raw.match(/"categories":\[([^\]]*)\]/)?.[1] || 'ohne Angabe') + '). Ein Versuch mit der anderen Restaurier-Art kann trotzdem klappen.'
+        : 'Restaurieren: ' + raw.slice(0, 300) });
+    } catch (e) { res.status(500).json({ error: 'Restaurieren: ' + e.message }); }
+    return;
+  }
+
   if (seedream) {
     if (!falKey) { res.status(500).json({ error: 'FAL_KEY fehlt' }); return; }
     try { res.status(200).json(await callSeedream()); }
