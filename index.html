@@ -343,7 +343,11 @@ body.touch .vdel{width:38px;height:38px}
 .vta{width:100%;min-height:120px;height:auto;font-size:16px;line-height:1.5;padding:14px;border-radius:14px;margin:4px 0 10px;flex:none;resize:vertical}
 /* Bild-Werkzeuge */
 .vt-modal{width:min(760px,100%)}
-.vt-tabs{grid-template-columns:repeat(4,1fr)}
+.vt-tabs{grid-template-columns:repeat(5,1fr)}
+.vt-fmt{grid-template-columns:repeat(7,1fr)}.vt-fmt .vseg-b{font-size:12px;min-height:38px;padding:6px 2px}
+.vt-cap{font-size:11px;color:var(--text2);margin:2px 2px 6px}
+#vt-pctl{min-width:44px;text-align:right;color:var(--gold)}
+@media(max-width:560px){.vt-tabs{grid-template-columns:repeat(3,1fr)}.vt-fmt{grid-template-columns:repeat(4,1fr)}}
 .vt-tabs .vseg-b{font-size:12px;padding:8px 4px}
 .vt-stage{position:relative;display:flex;justify-content:center;background:var(--bg3);border-radius:12px;overflow:hidden;margin-bottom:10px;min-height:120px}
 .vt-stage img{display:block;max-width:100%;max-height:52vh;width:auto;height:auto}
@@ -842,6 +846,7 @@ body.light select option:checked{color:#fff}
         <button class="vseg-b" data-m="mask" onclick="vtMode('mask')">🖌️ Maskieren</button>
         <button class="vseg-b" data-m="erase" onclick="vtMode('erase')">🧽 Magic Eraser</button>
         <button class="vseg-b" data-m="expand" onclick="vtMode('expand')">⤢ Erweitern</button>
+        <button class="vseg-b" data-m="stretch" onclick="vtMode('stretch')">↕ Strecken</button>
       </div>
       <div class="vt-stage" id="vt-stage"><img id="vt-img" alt="" onload="vtSizeCanvas()"><canvas id="vt-cv"></canvas></div>
       <p class="vt-hint" id="vt-hint"></p>
@@ -860,6 +865,18 @@ body.light select option:checked{color:#fff}
         <button class="vseg-b" data-a="9:16" onclick="vtSetExp('9:16')">9:16</button>
         <button class="vseg-b" data-a="more" onclick="vtSetExp('more')">Rundum</button>
       </div>
+      <div id="vt-fmtbox"><div class="vt-cap">Format des Ergebnisses</div>
+      <div class="vseg vt-fmt" id="vt-fmt">
+        <button class="vseg-b on" data-a="orig" onclick="vtSetFmt('orig')">Wie Original</button>
+        <button class="vseg-b" data-a="3:4" onclick="vtSetFmt('3:4')">3:4</button>
+        <button class="vseg-b" data-a="2:3" onclick="vtSetFmt('2:3')">2:3</button>
+        <button class="vseg-b" data-a="9:16" onclick="vtSetFmt('9:16')">9:16</button>
+        <button class="vseg-b" data-a="1:1" onclick="vtSetFmt('1:1')">1:1</button>
+        <button class="vseg-b" data-a="4:3" onclick="vtSetFmt('4:3')">4:3</button>
+        <button class="vseg-b" data-a="16:9" onclick="vtSetFmt('16:9')">16:9</button>
+      </div></div>
+      <div class="vt-row" id="vt-str"><span>Strecken um</span><input type="range" id="vt-pct" min="5" max="40" value="20" oninput="vtRedraw()"><b id="vt-pctl">20 %</b></div>
+      <label class="vchk" id="vt-airow"><input type="checkbox" id="vt-ai"><span>Danach mit KI glätten: Übergänge und Gesicht natürlich machen (kostet ein paar Cent)</span></label>
       <textarea class="eta" id="vt-inp"></textarea>
     </div>
     <div class="mfoot">
@@ -2853,7 +2870,7 @@ async function genImg(){
   try{
     let url=null;
     // Google oder Flux je nach Umschalter
-    url=await genByProv(prompt);
+    url=await trimBars(await genByProv(prompt));
     const imgEl=document.createElement('img');
     const vimgDiv=card.querySelector('.vimg');
     fitVImg(vimgDiv,imgEl);
@@ -3150,12 +3167,13 @@ function visRedo(){
 
 // ═══ BILD-WERKZEUGE: Ändern · Maskieren · Magic Eraser · Erweitern ═══
 // Das Originalbild geht immer mit; bei Maske/Radierer/Erweitern wird das Ergebnis pixelgenau mit dem Original verschmolzen
-const VT={card:null,mode:'edit',base:null,w:0,h:0,mask:null,drawing:false,last:null,expandAsp:'16:9'};
+const VT={fmt:'orig',band:{a:.3,b:1},card:null,mode:'edit',base:null,w:0,h:0,mask:null,drawing:false,last:null,expandAsp:'16:9'};
 const VT_HINTS={
   edit:'Beschreibe, was am ganzen Bild geändert werden soll. Alles andere bleibt, wie es ist.',
   mask:'Male mit dem Pinsel über den Bereich, den du ändern möchtest, und beschreibe unten, was dort entstehen soll.',
   erase:'Male mit dem Pinsel über das, was verschwinden soll. Eine Anweisung ist nicht nötig.',
-  expand:'Wähle das neue Format. Das Bild wird an den Rändern passend weitergemalt, die Mitte bleibt unverändert.'
+  expand:'Wähle das neue Format. Das Bild wird an den Rändern passend weitergemalt, die Mitte bleibt unverändert.',
+  stretch:'Ziehe die beiden goldenen Linien: Nur der Bereich dazwischen wird in die Länge gezogen (z. B. von den Schultern bis zu den Füßen, dann bleibt das Gesicht unverzerrt). Das Bild wird dadurch höher. Sofort und kostenlos.'
 };
 function loadImg(src){return new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>no(new Error('Bild nicht ladbar'));i.src=src})}
 // Bild verkleinern, damit es ins Anfragelimit passt (max. 1536 px Kante)
@@ -3208,7 +3226,12 @@ function vtMode(m){
   document.getElementById('vt-brush').style.display=brush?'flex':'none';
   document.getElementById('vt-blendrow').style.display=brush?'flex':'none';
   document.getElementById('vt-exp').style.display=m==='expand'?'flex':'none';
-  document.getElementById('vt-cv').style.pointerEvents=brush?'auto':'none';
+  document.getElementById('vt-fmtbox').style.display=m==='edit'?'block':'none';
+  document.getElementById('vt-str').style.display=m==='stretch'?'flex':'none';
+  document.getElementById('vt-airow').style.display=m==='stretch'?'flex':'none';
+  document.getElementById('vt-inp').style.display=m==='stretch'?'none':'';
+  document.getElementById('vt-cv').style.pointerEvents=(brush||m==='stretch')?'auto':'none';
+  document.getElementById('vt-cv').style.cursor=m==='stretch'?'ns-resize':'crosshair';
   document.getElementById('vt-inp').placeholder=m==='erase'?'Optional: z. B. „die Kette am Hals“':m==='expand'?'Optional: z. B. „mehr Wald links und rechts“':m==='mask'?'Was soll im markierten Bereich entstehen?':'Was soll geändert werden?';
   vtSizeCanvas();
 }
@@ -3219,6 +3242,7 @@ function vtSizeCanvas(){
 // Anzeige: Maske halbtransparent rosa über dem Bild
 function vtRedraw(){
   const cv=document.getElementById('vt-cv'), x=cv.getContext('2d'); x.clearRect(0,0,cv.width,cv.height);
+  if(VT.mode==='stretch'){vtDrawBand(cv,x);return}
   if(!VT.mask||(VT.mode!=='mask'&&VT.mode!=='erase')) return;
   x.drawImage(VT.mask,0,0,cv.width,cv.height);
   x.globalCompositeOperation='source-in'; x.fillStyle='rgba(255,90,90,.55)'; x.fillRect(0,0,cv.width,cv.height); x.globalCompositeOperation='source-over';
@@ -3240,11 +3264,72 @@ function vtStroke(p){
 }
 document.addEventListener('DOMContentLoaded',()=>{
   const cv=document.getElementById('vt-cv'); if(!cv) return;
-  cv.addEventListener('pointerdown',e=>{vtSnap();VT.drawing=true;VT.last=null;cv.setPointerCapture(e.pointerId);vtStroke(vtPoint(e))});
-  cv.addEventListener('pointermove',e=>{if(VT.drawing)vtStroke(vtPoint(e))});
+  cv.addEventListener('pointerdown',e=>{
+    cv.setPointerCapture(e.pointerId);
+    if(VT.mode==='stretch'){const y=vtPoint(e).y/VT.h;VT.drag=Math.abs(y-VT.band.a)<Math.abs(y-VT.band.b)?'a':'b';vtMoveBand(y);return}
+    vtSnap();VT.drawing=true;VT.last=null;vtStroke(vtPoint(e))});
+  cv.addEventListener('pointermove',e=>{if(VT.mode==='stretch'){if(VT.drag)vtMoveBand(vtPoint(e).y/VT.h);return} if(VT.drawing)vtStroke(vtPoint(e))});
+  ['pointerup','pointercancel'].forEach(t=>cv.addEventListener(t,()=>{VT.drag=null}));
   ['pointerup','pointercancel','pointerleave'].forEach(t=>cv.addEventListener(t,()=>{VT.drawing=false;VT.last=null}));
   window.addEventListener('resize',()=>{if(document.getElementById('vt-ovl').style.display==='flex')vtSizeCanvas()});
 });
+function vtSetFmt(a){VT.fmt=a;document.querySelectorAll('#vt-fmt .vseg-b').forEach(b=>b.classList.toggle('on',b.dataset.a===a))}
+// ── Strecken: Bereich zwischen zwei Linien in die Länge ziehen (in der App, ohne KI) ──
+function vtMoveBand(y){
+  y=Math.max(0,Math.min(1,y)); const B=VT.band;
+  if(VT.drag==='a') B.a=Math.min(y,B.b-0.05); else B.b=Math.max(y,B.a+0.05);
+  vtRedraw();
+}
+function vtDrawBand(cv,x){
+  const pct=+document.getElementById('vt-pct').value, W=cv.width, H=cv.height, ya=VT.band.a*H, yb=VT.band.b*H;
+  document.getElementById('vt-pctl').textContent=pct+' %';
+  x.fillStyle='rgba(0,0,0,.38)'; x.fillRect(0,0,W,ya); x.fillRect(0,yb,W,H-yb);        // bleibt unverändert: abgedunkelt
+  x.fillStyle='rgba(212,175,55,.10)'; x.fillRect(0,ya,W,yb-ya);
+  for(const y of [ya,yb]){
+    const yy=Math.min(Math.max(y,2),H-2);
+    x.strokeStyle='#d4af37'; x.lineWidth=3; x.setLineDash([10,6]); x.beginPath(); x.moveTo(0,yy); x.lineTo(W,yy); x.stroke(); x.setLineDash([]);
+    x.fillStyle='#d4af37'; x.beginPath(); x.arc(W/2,yy,11,0,Math.PI*2); x.fill();
+    x.fillStyle='#1a1512'; x.font='bold 13px sans-serif'; x.textAlign='center'; x.textBaseline='middle'; x.fillText('↕',W/2,yy+1);
+  }
+  x.fillStyle='#fff'; x.font='600 13px sans-serif'; x.textAlign='left'; x.textBaseline='top';
+  x.fillText('wird um '+pct+' % länger',8,Math.min(ya+8,H-22));
+}
+async function buildStretch(){
+  const im=await loadImg(VT.base), W=im.naturalWidth, H=im.naturalHeight, p=+document.getElementById('vt-pct').value/100;
+  const a=Math.round(VT.band.a*H), b=Math.round(VT.band.b*H), band=b-a, nb=Math.round(band*(1+p)), NH=H-band+nb;
+  const c=document.createElement('canvas'); c.width=W; c.height=NH; const x=c.getContext('2d'); x.imageSmoothingQuality='high';
+  if(a>0) x.drawImage(im,0,0,W,a,0,0,W,a);
+  x.drawImage(im,0,a,W,band,0,a,W,nb);
+  if(b<H) x.drawImage(im,0,b,W,H-b,0,a+nb,W,H-b);
+  return {url:c.toDataURL('image/jpeg',0.93),W,H:NH,pct:Math.round(p*100)};
+}
+// ── Einfarbige Streifen abschneiden (auch mit sanftem Verlauf): manche Programme malen ein Hochformat ins Quadrat und füllen den Rest einfarbig ──
+// Nur paarweise (links+rechts bzw. oben+unten, je ≥ 3 %), weil echte Bilder fast nie beidseitig völlig glatte Ränder haben.
+async function trimBars(url){
+  try{
+    const im=await loadImg(await toDataUrl(url)), W=im.naturalWidth, H=im.naturalHeight;
+    const k=Math.min(1,300/Math.max(W,H)), w=Math.max(1,Math.round(W*k)), h=Math.max(1,Math.round(H*k));
+    const c=document.createElement('canvas'); c.width=w; c.height=h; const x=c.getContext('2d',{willReadFrequently:true}); x.drawImage(im,0,0,w,h);
+    const d=x.getImageData(0,0,w,h).data;
+    // Linie ist ein Streifen, wenn sie fast gleichförmig ist (nur sanfter Verlauf, keine Bildinhalte): geringe Streuung der Helligkeit
+    const flat=(n,at)=>{let m=0;const v=new Float32Array(n);for(let t=0;t<n;t++){const o=at(t);v[t]=0.3*d[o]+0.59*d[o+1]+0.11*d[o+2];m+=v[t]}m/=n;
+      let q=0,j=0;for(let t=0;t<n;t++){q+=(v[t]-m)**2;if(t&&Math.abs(v[t]-v[t-1])>10)j++}return Math.sqrt(q/n)<=8&&j<=n*0.01};
+    const colFlat=i=>flat(h,t=>(t*w+i)*4), rowFlat=j=>flat(w,t=>(j*w+t)*4);
+    let l=0,r=w-1,tp=0,bt=h-1;
+    while(l<w*0.4&&colFlat(l))l++; while(r>w*0.6&&colFlat(r))r--;
+    while(tp<h*0.4&&rowFlat(tp))tp++; while(bt>h*0.6&&rowFlat(bt))bt--;
+    const pair=(a,b,n)=>a>=n*0.03&&b>=n*0.03&&Math.max(a,b)<=Math.min(a,b)*2.5;
+    const cutX=pair(l,w-1-r,w), cutY=pair(tp,h-1-bt,h);
+    if(!cutX&&!cutY) return url;
+    const pad=2/k; // eine Spur mehr wegnehmen, damit keine Kante bleibt
+    const sx=cutX?Math.ceil(l/k+pad):0, ex=cutX?Math.floor((r+1)/k-pad):W, sy=cutY?Math.ceil(tp/k+pad):0, ey=cutY?Math.floor((bt+1)/k-pad):H;
+    const o=document.createElement('canvas'); o.width=ex-sx; o.height=ey-sy;
+    o.getContext('2d').drawImage(im,sx,sy,o.width,o.height,0,0,o.width,o.height);
+    console.info('Streifen entfernt:',W+'×'+H,'→',o.width+'×'+o.height);
+    return o.toDataURL('image/jpeg',0.95);
+  }catch(e){console.warn('Streifen-Prüfung nicht möglich:',e.message);return url}
+}
+
 function vtSetExp(a){VT.expandAsp=a;document.querySelectorAll('#vt-exp .vseg-b').forEach(b=>b.classList.toggle('on',b.dataset.a===a))}
 function maskHasPaint(){const d=VT.mask.getContext('2d').getImageData(0,0,VT.w,VT.h).data;for(let i=0;i<d.length;i+=16)if(d[i]>0)return true;return false}
 // Maske als Schwarz-Weiß-Bild (weiß = ändern) in Bildgröße
@@ -3282,25 +3367,37 @@ async function vtRun(){
   if(!VT.card||!VT.base) return;
   const mode=VT.mode, txt=document.getElementById('vt-inp').value.trim();
   if((mode==='edit'||mode==='mask')&&!txt){alert('Bitte beschreibe, was geändert werden soll.');return}
+  const ai=mode==='stretch'&&document.getElementById('vt-ai').checked; let str=null;
   if((mode==='mask'||mode==='erase')&&!maskHasPaint()){alert('Bitte male zuerst mit dem Pinsel über den Bereich.');return}
   const blend=document.getElementById('vt-blend').checked;
   let base=VT.base, maskCv=null, asp=nearestAsp(VT.w,VT.h);
   if(mode==='mask'||mode==='erase') maskCv=maskPng(VT.mask);
   if(mode==='expand'){const e=await buildExpand(); base=e.url; maskCv=e.mask; asp=nearestAsp(e.W,e.H)}
+  if(mode==='stretch'){str=await buildStretch(); base=str.url; asp=str.W+':'+str.H} // genaues Format, sonst drückt das Programm die Streckung zurück
+  if(mode==='edit'&&VT.fmt!=='orig') asp=VT.fmt;
   closeM('vt-ovl');
   // Ergebnis als neue Karte neben das Original, damit man vergleichen kann
   const area=document.getElementById('varea'), card=document.createElement('div'); card.className='vcard';
-  const label={edit:'Ändern',mask:'Maske',erase:'Magic Eraser',expand:'Erweitern'}[mode];
+  const label={edit:'Ändern',mask:'Maske',erase:'Magic Eraser',expand:'Erweitern',stretch:'Strecken'+(str?' +'+str.pct+' %':'')}[mode];
   card.innerHTML=`<div class="vimg"><div class="vph"><div class="spin"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div><span>${label}…</span></div></div><div class="vbody"><div class="vpt"></div><div class="vbtns"></div></div>`;
   card.querySelector('.vpt').textContent=label+(txt?': '+txt:'');
-  card.querySelector('.vimg').style.aspectRatio=asp.replace(':','/');
+  card.querySelector('.vimg').style.aspectRatio=str?str.W+'/'+str.H:asp.replace(':','/');
   VT.card.parentNode.insertBefore(card,VT.card); visTrack(card); card.scrollIntoView({behavior:'smooth',block:'start'});
   const stufe={nano:'Nano',flash:'Flash',pro:'Pro'}[energy]||'';
   vRunning++; showAI('Bild wird bearbeitet…');
   try{
-    const instr=txt?await toEditInstruction(txt,mode):'';
+    if(mode==='stretch'&&!ai){ // Strecken ohne KI: Ergebnis steht sofort fest, kostet nichts
+      const wrap=card.querySelector('.vimg'), img=document.createElement('img'); fitVImg(wrap,img); img.src=base; wrap.innerHTML=''; wrap.appendChild(img);
+      card.dataset.url=base; card.dataset.prompt=(VT.card.dataset.prompt||'')+' · '+label;
+      card.querySelector('.vbody').insertAdjacentHTML('afterbegin',`<div class="vbadge">App · ${label}</div>`);
+      addVBtns(card); visSaved(card); return;
+    }
+    let instr=mode==='stretch'?'':txt?await toEditInstruction(txt,mode):'';
     if(instr&&instr!==txt){const p=document.createElement('div');p.className='vpt';p.style.opacity='.65';p.textContent='→ '+instr;card.querySelector('.vpt').after(p)}
-    let url=await genByProv(instr,{refs:[base],mode,mask:maskCv?maskCv.toDataURL('image/png'):undefined,aspect:asp});
+    // Anderes Format gewünscht: ausdrücklich sagen, damit das Programm neu aufteilt statt Streifen anzusetzen
+    if(mode==='edit'&&VT.fmt!=='orig'){const [fw,fh]=VT.fmt.split(':').map(Number);instr+=` The result must be a ${VT.fmt} ${fw<fh?'portrait':fw>fh?'landscape':'square'} image: recompose the scene so that it fills this format completely, without borders or plain areas.`}
+    let url=await genByProv(instr,{refs:[base],mode:mode==='stretch'?'fix':mode,mask:maskCv?maskCv.toDataURL('image/png'):undefined,aspect:asp});
+    if(mode==='edit'||mode==='stretch') url=await trimBars(url);
     if(maskCv&&(mode==='expand'||blend)){try{url=await blendWithMask(base,url,maskCv,mode==='expand'?10:6)}catch(e){console.warn('Verschmelzen nicht möglich:',e.message)}}
     const wrap=card.querySelector('.vimg'), img=document.createElement('img'); fitVImg(wrap,img); img.src=url;
     wrap.innerHTML=''; wrap.appendChild(img);

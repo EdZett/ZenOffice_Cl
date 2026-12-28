@@ -16,6 +16,7 @@ export default async function handler(req, res) {
   const editPrompts = {
     edit:   'Edit the attached image. Apply the requested change clearly and visibly – the result must look noticeably different in exactly that respect; a nearly identical image is a failure. Everything the change does not concern stays as it is (face and identity, lighting, colors, painting style, background, and – unless the change requires otherwise – composition and framing). If the change concerns the body, proportions, height, build or pose, really redraw the person with the new proportions; adjust pose, composition and framing as far as needed for that. Always fill the entire canvas edge to edge with the scene: no empty, blank, padded, letterboxed or plain single-color areas. Do not add other images, insets, borders or text. Requested change: ',
     mask:   'The second attached image is a mask: its white area marks a region of the first image. Apply the requested change clearly and visibly in that region – the result must look noticeably different there; a nearly identical region is a failure. Keep everything outside the marked region unchanged. Requested change: ',
+    fix:    'Retouch the attached image so that it looks completely natural. It was deliberately stretched vertically to make the figure taller and slimmer: keep exactly these taller proportions, the framing, pose, identity, colors and style. Only repair what looks distorted (face, eyes, hands, shoes, round objects) and any visible seams. Fill the whole canvas, no borders. ',
     erase:  'Remove whatever lies in the region marked white in the second image (the mask) from the first image and fill that region naturally with the surrounding background, so no trace remains. Keep everything else exactly unchanged. ',
     expand: 'The first attached image has empty border areas, marked white in the second image (the mask). Fill them by seamlessly continuing the scene with matching style, lighting and perspective. Keep the original central content exactly unchanged. ',
   };
@@ -52,6 +53,8 @@ export default async function handler(req, res) {
   let visionModel = visionCandidates[0];
   const validAspects = ['1:1','16:9','9:16','3:2','4:3','2:3','3:4'];
   const aspectRatio = validAspects.includes(aspect) ? aspect : null;
+  // Seedream kann jedes Seitenverhältnis (z. B. nach dem Strecken 1024:1137)
+  const anyAspect = /^\d+:\d+$/.test(aspect || '') ? aspect : aspectRatio;
 
   // Gemini-Bildaufruf: unbekannte Modellnamen überspringen und den nächsten Ersatz nehmen
   async function callGeminiImage(parts) {
@@ -157,7 +160,7 @@ export default async function handler(req, res) {
   // Stufe = Bildgröße: Nano ~1 MP, Flash ~2,4 MP (beide 0,03 $), Pro ~4,2 MP (0,0525 $); Seedream verlangt mind. 921 600 Pixel
   const seedreamModels = ['bytedance/seedream/v5.5', 'bytedance/seedream/v5/pro', 'fal-ai/bytedance/seedream/v4.5'];
   function seedreamSize() {
-    const [a, b] = (aspectRatio || '1:1').split(':').map(Number);
+    const [a, b] = (anyAspect || '1:1').split(':').map(Number);
     const px = { nano: 1024 * 1024, flash: 1536 * 1536, pro: 2048 * 2048 }[energy] || 1536 * 1536;
     const r16 = v => Math.round(v / 16) * 16;
     let w = r16(Math.sqrt(px * a / b)), h = r16(Math.sqrt(px * b / a));
