@@ -263,7 +263,11 @@ body.light .tbb.zen-hear{background:rgba(80,140,80,.12);color:#3a7a50;border-col
 .vcard{background:var(--bg2);border:1px solid var(--border);border-radius:12px;overflow:hidden;width:calc(50% - 6px);min-width:210px;transition:border-color .15s}
 .vcard:hover{border-color:var(--border2)}
 .vimg{width:100%;aspect-ratio:4/3;max-height:80vh;background:var(--bg3);display:flex;align-items:center;justify-content:center;overflow:hidden}
-.vimg img{width:100%;height:100%;object-fit:contain;display:block}
+.vimg img{width:100%;height:100%;object-fit:contain;display:block;cursor:zoom-in}
+/* Vollbild für ein Ergebnisbild: Antippen öffnet, Antippen oder Zusammenkneifen schließt */
+#vfull{position:fixed;inset:0;z-index:9000;background:rgba(0,0,0,0);display:none;touch-action:none;cursor:zoom-out;transition:background .25s}
+#vfull.on{display:block}#vfull.dark{background:#000}
+#vfull img{position:absolute;left:0;top:0;transform-origin:0 0;transition:transform .28s ease;will-change:transform;max-width:none;user-select:none;-webkit-user-drag:none}
 .vph{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:7px;color:var(--text3);font-size:12px;width:100%;height:100%;padding:12px;text-align:center}
 .vbody{padding:10px}
 .vpt{font-size:11px;color:var(--text2);margin-bottom:7px;line-height:1.5}
@@ -2706,6 +2710,59 @@ function aspectSize(asp,e){
   return a>=b?{width:L,height:r(L*b/a)}:{width:r(L*a/b),height:L};
 }
 // Bildrahmen übernimmt das echte Seitenverhältnis, damit nichts abgeschnitten wird
+// ── Vollbild: Bild fliegt aus seiner Karte auf die ganze Fläche und wieder zurück ──
+let VF=null;
+function vfRect(src,full){
+  // Ziel: ganzes Fenster, Seitenverhältnis bleibt (nichts abgeschnitten)
+  const W=innerWidth,H=innerHeight,r=Math.min(W/full.w,H/full.h);
+  return full.big?{x:(W-full.w*r)/2,y:(H-full.h*r)/2,s:r}:{x:src.left,y:src.top,s:src.width/full.w};
+}
+function openVFull(img){
+  if(VF||!img.naturalWidth) return;
+  let ov=document.getElementById('vfull');
+  if(!ov){ov=document.createElement('div');ov.id='vfull';ov.innerHTML='<img alt="">';document.body.appendChild(ov);initVFull(ov)}
+  const fi=ov.querySelector('img'), nw=img.naturalWidth, nh=img.naturalHeight;
+  // sichtbare Bildfläche innerhalb der Karte (object-fit: contain)
+  const b=img.getBoundingClientRect(), k=Math.min(b.width/nw,b.height/nh);
+  const src={left:b.left+(b.width-nw*k)/2,top:b.top+(b.height-nh*k)/2,width:nw*k};
+  VF={img,src,w:nw,h:nh};
+  fi.src=img.src; fi.style.width=nw+'px'; fi.style.height=nh+'px'; fi.style.transition='none';
+  const a=vfRect(src,{w:nw,h:nh}); fi.style.transform=`translate(${a.x}px,${a.y}px) scale(${a.s})`;
+  ov.classList.add('on'); img.style.visibility='hidden';
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{
+    fi.style.transition=''; ov.classList.add('dark');
+    const z=vfRect(src,{w:nw,h:nh,big:1}); fi.style.transform=`translate(${z.x}px,${z.y}px) scale(${z.s})`;
+  }));
+  history.pushState({vfull:1},''); // Zurück-Taste schließt das Vollbild statt die App
+}
+function closeVFull(fromPop){
+  if(!VF) return;
+  const ov=document.getElementById('vfull'), fi=ov.querySelector('img'), v=VF; VF=null;
+  // aktuelle Lage der Karte (falls gescrollt wurde)
+  const b=v.img.getBoundingClientRect(), k=Math.min(b.width/v.w,b.height/v.h);
+  const a={x:b.left+(b.width-v.w*k)/2,y:b.top+(b.height-v.h*k)/2,s:k};
+  fi.style.transition=''; fi.style.transform=`translate(${a.x}px,${a.y}px) scale(${a.s})`; ov.classList.remove('dark');
+  setTimeout(()=>{ov.classList.remove('on');v.img.style.visibility=''},290);
+  if(!fromPop&&history.state?.vfull) history.back();
+}
+function initVFull(ov){
+  ov.addEventListener('click',()=>closeVFull());
+  // Zusammenkneifen (zwei Finger aufeinander zu) schließt
+  const pts=new Map(); let d0=0;
+  const dist=()=>{const [p,q]=[...pts.values()];return Math.hypot(p.x-q.x,p.y-q.y)};
+  ov.addEventListener('pointerdown',e=>{pts.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pts.size===2)d0=dist()});
+  ov.addEventListener('pointermove',e=>{
+    if(!pts.has(e.pointerId))return; pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(pts.size===2&&d0&&dist()<d0*0.75){d0=0;pts.clear();closeVFull()}
+  });
+  const up=e=>{pts.delete(e.pointerId);if(pts.size<2)d0=0};
+  ov.addEventListener('pointerup',up); ov.addEventListener('pointercancel',up);
+  addEventListener('popstate',()=>closeVFull(true));
+  addEventListener('keydown',e=>{if(e.key==='Escape')closeVFull()});
+}
+document.addEventListener('click',e=>{
+  const img=e.target.closest?.('#varea .vimg img'); if(img) openVFull(img);
+});
 function fitVImg(wrap,img){
   img.addEventListener('load',()=>{if(img.naturalWidth) wrap.style.aspectRatio=img.naturalWidth+'/'+img.naturalHeight});
 }
